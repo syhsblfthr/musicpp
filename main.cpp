@@ -15,6 +15,7 @@
 #include <QDir>
 #include <QProcess>
 #include <QMessageBox>
+#include <QFontMetrics>
 #include <QDirIterator>
 #include <QListWidget>
 #include <QStandardPaths>
@@ -69,11 +70,11 @@ int main(int argc, char *argv[])
 
     MainWindow window;
     window.setWindowTitle("Music Player");
-    window.resize(1050, 630);
+    // window.resize(1050, 630);
 
     window.setStyleSheet(R"(
         QWidget {
-            background-color: #181818;
+            background-color: #2C5EAD;
             color: white;
             font-family: "Segoe UI";
         }
@@ -83,23 +84,18 @@ int main(int argc, char *argv[])
             font-weight: 700;
         }
 
-        QLabel#artist {
-            font-size: 18px;
-            color: #d0d0d0;
-        }
-
         QFrame#queueBox {
-            background-color: #242424;
+            background-color: #1591DC;
             border-radius: 8px;
         }
 
         QFrame#queueInner {
-            background-color: #6f6f6f;
+            background-color: #2C5EAD;
             border-radius: 4px;
         }
 
         QPushButton {
-            background-color: white;
+            background-color: #C4E2F5;
             border-radius: 25px;
             color: black;
         }
@@ -164,7 +160,7 @@ int main(int argc, char *argv[])
         );
 
     cover->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    cover->setMinimumSize(250, 250);
+    // cover->setMinimumSize(250, 250);
     cover->setStyleSheet("border-radius: 190px;");
     cover->setScaledContents(false);
     cover->setPixmap(
@@ -175,15 +171,29 @@ int main(int argc, char *argv[])
             )
         );
 
-    QLabel *title = new QLabel("Feline Cat Kucing Neko");
+    QLabel *title = new QLabel("No song selected yet");
     title->setObjectName("title");
+    //title->setMaximumWidth(380);
 
-    QLabel *artist = new QLabel("Shiro Shiregar ☆");
-    artist->setObjectName("artist");
+    auto setTitleText = [&](const QString &text)
+    {
+        int availableWidth = title->width();
+
+        QFontMetrics fm(title->font());
+
+        title->setText(
+            fm.elidedText(
+                text,
+                Qt::ElideRight,
+                availableWidth
+                )
+            );
+
+        title->setToolTip(text);
+    };
 
     leftLayout->addWidget(cover, 0, Qt::AlignLeft);
     leftLayout->addWidget(title);
-    leftLayout->addWidget(artist);
     leftLayout->addStretch();
 
     // Right side
@@ -195,6 +205,7 @@ int main(int argc, char *argv[])
 
     QFrame *queueBox = new QFrame;
     queueBox->setObjectName("queueBox");
+    queueBox->setMinimumSize(350, 250);
     queueBox->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
     auto *queueBoxLayout = new QVBoxLayout(queueBox);
@@ -205,12 +216,12 @@ int main(int argc, char *argv[])
 
     audioList->setStyleSheet(R"(
         QListWidget {
-            background-color: #6f6f6f;
+            background-color: #4BB8FA;
             border: none;
             border-radius: 4px;
             padding: 8px;
             font-size: 15px;
-            color: white;
+            color: black;
         }
 
         QListWidget::item {
@@ -300,7 +311,7 @@ int main(int argc, char *argv[])
 
     promptBtn->setStyleSheet(R"(
     QPushButton {
-        background-color: white;
+        background-color: #C4E2F5;
         color: black;
         border-radius: 18px;
         font-size: 20px;
@@ -375,6 +386,16 @@ int main(int argc, char *argv[])
 
             QProcess *process = new QProcess(&window);
 
+            /*
+            QString program =
+                QCoreApplication::applicationDirPath()
+                + "/yt-dlp.exe";
+
+            QString ffmpegPath =
+                QCoreApplication::applicationDirPath()
+                + "/ffmpeg.exe";
+            */
+
             QString program = "yt-dlp";
 
             QStringList args;
@@ -385,6 +406,7 @@ int main(int argc, char *argv[])
                  << "--write-thumbnail"
                  << "--convert-thumbnails" << "jpg"
                  << "-o" << (musicPath + "/%(title)s.%(ext)s")
+                 //<< "--ffmpeg-location" << ffmpegPath
                  << url;
 
             QObject::connect(
@@ -398,35 +420,6 @@ int main(int argc, char *argv[])
 
                         refreshPlaylist();
 
-                        QStringList filters;
-                        filters << "*.mp3"
-                                << "*.wav"
-                                << "*.flac"
-                                << "*.ogg"
-                                << "*.m4a";
-
-                        QDirIterator it(
-                            musicPath,
-                            filters,
-                            QDir::Files,
-                            QDirIterator::Subdirectories
-                            );
-
-                        while (it.hasNext()) {
-                            QString filePath = it.next();
-
-                            QFileInfo info(filePath);
-
-                            QListWidgetItem *item =
-                                new QListWidgetItem(
-                                    info.completeBaseName()
-                                    );
-
-                            item->setToolTip(filePath);
-
-                            audioList->addItem(item);
-                        }
-
                         QMessageBox::information(
                             &window,
                             "Done",
@@ -438,7 +431,7 @@ int main(int argc, char *argv[])
                             &window,
                             "Error",
                             "yt-dlp failed."
-                            );
+                        );
                     }
 
                     process->deleteLater();
@@ -515,7 +508,24 @@ int main(int argc, char *argv[])
             player->setSource(QUrl::fromLocalFile(currentFile));
             player->play();
         }
-        );
+    );
+
+    auto updateThumbnail = [&]()
+    {
+        QPixmap thumb = loadThumbnail(currentFile);
+
+        if (!thumb.isNull()) {
+            cover->setPixmap(
+                thumb.scaled(
+                    cover->size(),
+                    Qt::KeepAspectRatioByExpanding,
+                    Qt::SmoothTransformation
+                    )
+                );
+        } else {
+            cover->setPixmap(QPixmap("default_cover.png"));
+        }
+    };
 
     QObject::connect(
         nextBtn,
@@ -532,6 +542,7 @@ int main(int argc, char *argv[])
             audioList->setCurrentRow(currentIndex);
 
             player->setSource(QUrl::fromLocalFile(currentFile));
+            updateThumbnail();
             player->play();
         }
     );
@@ -551,6 +562,7 @@ int main(int argc, char *argv[])
             audioList->setCurrentRow(currentIndex);
 
             player->setSource(QUrl::fromLocalFile(currentFile));
+            updateThumbnail();
             player->play();
         }
     );
@@ -645,12 +657,7 @@ int main(int argc, char *argv[])
             QString songTitle =
                 player->metaData().stringValue(
                     QMediaMetaData::Title
-                    );
-
-            QString artistName =
-                player->metaData().stringValue(
-                    QMediaMetaData::ContributingArtist
-                    );
+                );
 
             // Fallback if metadata missing
             if (songTitle.isEmpty()) {
@@ -658,12 +665,7 @@ int main(int argc, char *argv[])
                 songTitle = info.completeBaseName();
             }
 
-            if (artistName.isEmpty()) {
-                artistName = "Unknown Artist";
-            }
-
-            title->setText(songTitle);
-            artist->setText(artistName);
+            setTitleText(songTitle);
         }
         );
 
@@ -741,7 +743,7 @@ int main(int argc, char *argv[])
     mainLayout->addLayout(timelineLayout);
     // mainLayout->addStretch();
 
-    window.show();
+    window.showMaximized();
 
     return app.exec();
 }
